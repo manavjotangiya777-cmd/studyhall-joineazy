@@ -1,0 +1,16 @@
+@import "tailwindcss";
+body {font-family: Inter, "Segoe UI", sans-serif; color:#191932}
+h1 {font-size:clamp(32px,3vw,44px);letter-spacing:-.045em;font-weight:700;line-height:1.14}
+label,dt {font-size:14px;font-weight:600}
+dt {color:#63718a}
+button,a {cursor:pointer}
+a {font-weight:600;color:#5140c9}
+a:hover {text-decoration:underline}
+.field {display:flex;align-items:center;gap:12px;border:1px solid #d4d7e3;border-radius:12px;padding:0 15px;margin:8px 0 22px}
+.field svg {width:19px;color:#727b91}
+.field input {height:51px;outline:0;flex:1;min-width:0}
+.field:focus-within {border-color:#5243c5;box-shadow:0 0 0 3px #ece9ff}
+.primary {width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#5243c5;color:white;border-radius:12px;font-weight:600;padding:15px;box-shadow:0 6px 15px #5243c524}
+.primary:hover {background:#4335ac}
+.primary:disabled {opacity:.65}
+@media(max-width:767px){main{grid-template-rows:auto 1fr}}
