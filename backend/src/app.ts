@@ -20,7 +20,8 @@ const fields = 'id, name, email, role'
 const lifetime = 3600
 const claims = {issuer:'studyhall-api', audience:'studyhall-web'}
 
-export function createApp(db: Pool, secret: string, origin: string, secure = false) {
+export function createApp(db: Pool, secret: string, origin: string, secure = false, demo?: Pool) {
+  const demoEmails = new Set(['professor@studyhall.example','student@studyhall.example'])
   if (secret.length < 32) throw new Error('JWT_SECRET must have at least 32 characters')
   const app = express()
   const cookie = {httpOnly:true, secure, sameSite:'lax' as const, path:'/api'}
@@ -44,7 +45,10 @@ export function createApp(db: Pool, secret: string, origin: string, secure = fal
       token = jwt.verify(req.cookies.session,secret,{...claims, algorithms:['HS256']})
     } catch { reject(); return }
     if(typeof token === 'string' || !token.jti || !token.sub) { reject(); return }
-    const {rows} = await db.query(
+    const pool = token.demo === true ? demo : db
+    if (!pool) { reject(); return }
+    res.locals.pool = pool
+    const {rows} = await pool.query(
       'SELECT u.id,u.name,u.email,u.role FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE s.id=$1 AND u.id=$2 AND s.expires_at>now()',
       [token.jti,token.sub])
     if(!rows.length) { reject(); return }
@@ -60,6 +64,7 @@ export function createApp(db: Pool, secret: string, origin: string, secure = fal
     const parsed = registration.safeParse(req.body)
     if(!parsed.success) {res.status(400).json({error:'Enter a valid name, email and password (8–128 characters).'}); return}
     const {name,email,password} = parsed.data
+    if (demo && demoEmails.has(email)) {res.status(409).json({error:'Reserved demo email.'});return}
     const {rows} = await db.query(
       "INSERT INTO users(name,email,password_hash,role) VALUES($1,$2,$3,'student') ON CONFLICT(email) DO NOTHING RETURNING "+fields,
       [name,email,await argon2.hash(password,{type:argon2.argon2id})])
@@ -70,24 +75,30 @@ export function createApp(db: Pool, secret: string, origin: string, secure = fal
     const parsed = credentials.safeParse(req.body)
     if(!parsed.success) {res.status(400).json({error:'Check your email and password.'}); return}
     const {email,password} = parsed.data
-    const {rows} = await db.query('SELECT '+fields+',password_hash FROM users WHERE email=$1',[email])
+    const pool = demo && demoEmails.has(email) ? demo : db
+    const {rows} = await pool.query('SELECT '+fields+',password_hash FROM users WHERE email=$1',[email])
     const valid = await argon2.verify(rows[0]?.password_hash ?? await dummy,password)
     if(!valid || !rows.length) {res.status(401).json({error:'Incorrect email or password.'}); return}
     const {password_hash,...user} = rows[0]
     const sid = randomUUID()
-    const token = jwt.sign({role:user.role},secret,{...claims,subject:String(user.id),jwtid:sid,expiresIn:lifetime,algorithm:'HS256'})
-    await db.query('DELETE FROM auth_sessions WHERE expires_at<=now()')
-    await db.query("INSERT INTO auth_sessions VALUES ($1,$2,now()+$3*interval '1 second')",[sid,user.id,lifetime])
+    const token = jwt.sign({role:user.role,demo:pool===demo},secret,{...claims,subject:String(user.id),jwtid:sid,expiresIn:lifetime,algorithm:'HS256'})
+    await pool.query('DELETE FROM auth_sessions WHERE expires_at<=now()')
+    await pool.query("INSERT INTO auth_sessions VALUES ($1,$2,now()+$3*interval '1 second')",[sid,user.id,lifetime])
     res.cookie('session',token,{...cookie,maxAge:lifetime*1000}).json({user})
   })
   app.get('/api/auth/me',authenticate,(_req,res)=>res.json({user:res.locals.user}))
   app.post('/api/auth/logout',authenticate,async(_req,res)=>{
-    await db.query('DELETE FROM auth_sessions WHERE id=$1',[res.locals.sid])
+    await res.locals.pool.query('DELETE FROM auth_sessions WHERE id=$1',[res.locals.sid])
     res.clearCookie('session',cookie).sendStatus(204)
   })
-  app.use('/api/groups',authenticate,groups(db))
-  app.use('/api/assignments',authenticate,assignments(db))
-  app.use('/api/reports',authenticate,reports(db))
+  for (const [path, factory] of Object.entries({groups, assignments, reports})) {
+    const primary = factory(db)
+    const review = demo && factory(demo)
+    app.use('/api/'+path,authenticate,(req,res,next)=>{
+      const router = review && res.locals.pool === demo ? review : primary
+      router(req,res,next)
+    })
+  }
   for(const role of ['admin','student']) {
     app.get('/api/'+(role==='admin'?'professor':'student')+'/dashboard',authenticate,(_req,res)=>{
       if(res.locals.user.role!==role){res.status(403).json({error:'Access denied.'});return}

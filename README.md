@@ -4,6 +4,19 @@
 
 Studyhall is a group assignment portal for Joineazy Task 1. Students form groups, open OneDrive links and confirm their own submissions. Professors publish assignments and track progress by student and group. A confirmation is a declaration, not proof of file upload.
 
+## Live demo accounts
+
+[Sign in to Studyhall](https://studyhall-joineazy.vercel.app) with either account.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Professor | `professor@studyhall.example` | `Teach!74Maple` |
+| Student | `student@studyhall.example` | `Learn!62River` |
+
+These public accounts share a separate demo workspace. Use sample data only. Other reviewers can see changes, so avoid personal information and private OneDrive links.
+
+To try the full workflow, publish an assignment for Data Lab as the professor. Sign in as the student to confirm submission, then check Analytics as the professor. You can also [watch the walkthrough](https://studyhall-demo-manav.vercel.app).
+
 ## Run with Docker
 
 From backend, copy .env.example to .env. Set POSTGRES_PASSWORD and JWT_SECRET to separate random values of at least 32 characters. Use Docker Compose v2 with Linux containers.
