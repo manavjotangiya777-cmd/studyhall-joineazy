@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {useNavigate} from 'react-router-dom'
-import {CalendarDays,ExternalLink,FileText,Pencil,Plus,RefreshCw,X} from 'lucide-react'
+import {CalendarDays,ExternalLink,FileText,Pencil,Plus,X} from 'lucide-react'
+import {useUpdates} from './useUpdates'
 import {ApiError,request,type User} from './api'
 
 type Group={id:string;name:string;memberCount:number}
@@ -100,7 +101,7 @@ function Submission({item,user,onSaved}:{item:Work;user:User;onSaved:(result:Pic
       <strong className={item.late?'text-amber-800':'text-emerald-800'}>{item.late?'Submitted late':'Submitted'}</strong>
       <time className="text-slate-600" dateTime={item.confirmedAt}>Confirmed {dueFormat.format(new Date(item.confirmedAt))}</time>
     </div>:<>
-      <strong className="text-amber-800">Pending</strong>
+      <strong className="text-amber-800">{Date.parse(item.dueAt)<Date.now()?'Overdue':'Pending'}</strong>
       <button className="rounded-xl bg-[#5243c5] px-4 py-3 font-semibold text-white hover:bg-indigo-800"
         onClick={()=>{setError('');dialog.current?.showModal()}}>Yes, I have submitted</button>
       <dialog ref={dialog} aria-labelledby={'confirm-'+item.id} onCancel={e=>{if(busy)e.preventDefault()}}
@@ -128,38 +129,42 @@ export default function Assignments({user}:{user:User}){
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
-  async function load(){
-    setLoading(true);setError('');setNotice('')
+  const serial=useRef(0)
+  async function load(quiet=false){
+    const current=++serial.current
+    if(!quiet){setLoading(true);setError('');setNotice('')}
     try{
       const [result,choices]=await Promise.all([request<{assignments:Work[]}>('/assignments'),
         professor?request<{groups:Group[]}>('/groups'):Promise.resolve({groups:[]})])
-      setItems(result.assignments);setGroups(choices.groups)
+      if(current!==serial.current||document.querySelector('dialog[open]'))return
+      setItems(result.assignments);setGroups(choices.groups);setError('')
     }catch(e){
       if(e instanceof ApiError&&e.status===401)navigate('/login',{replace:true})
-      else setError('Could not load assignments. Try refreshing.')
+      else if(!quiet)setError('Could not load assignments.')
     }finally{setLoading(false)}
   }
   useEffect(()=>{void load()},[])
+  useUpdates(()=>{if(!loading&&editor===undefined)void load(true)})
   function saved(item:Work){
+    serial.current++
     setItems(old=>[...old.filter(a=>a.id!==item.id),item].sort((a,b)=>Date.parse(a.dueAt)-Date.parse(b.dueAt)))
     setNotice(editor?'Assignment updated.':'Assignment published.')
     setEditor(undefined)
   }
   return <section aria-label="Assignment list">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-      <button className="flex items-center gap-2 text-sm font-semibold text-indigo-700" disabled={loading} onClick={load}>
-        <RefreshCw size={16} className={loading?'animate-spin':''}/>Refresh assignments</button>
+      <h2 className="text-lg font-semibold">{professor?'Published assignments':'My assignments'}</h2>
       {professor&&<div><button disabled={loading||!!error} className="primary" onClick={()=>setEditor(null)}><Plus size={18}/>New assignment</button></div>}
     </div>
     {notice&&<p role="status" className="mb-4 text-emerald-800">{notice}</p>}
-    {error?<p role="alert">{error}</p>:loading?<p>Loading assignments…</p>:items.length===0?
+    {error?<p role="alert">{error} <button onClick={()=>load()}>Retry</button></p>:loading?<p>Loading assignments…</p>:items.length===0?
       <div className="rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center">
         <FileText className="mx-auto mb-4 text-indigo-500" size={34}/>
         <h2 className="text-xl font-bold">No assignments yet</h2>
         <p className="mt-2 text-slate-600">{professor?'Publish work for everyone or select specific groups.':'Your assignments will appear here when a professor shares them.'}</p>
       </div>:<div className="grid gap-4">
       {items.map(a=>{
-        const past=Date.parse(a.dueAt)<Date.now()
+        const past=!a.confirmedAt&&Date.parse(a.dueAt)<Date.now()
         const audience=a.audience==='all'?'All students':professor?a.groupIds?.map(id=>(groups.find(g=>g.id===id)?.name??'Group')+' #'+id).join(', '):'Your group'
         return <article key={a.id} className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <div className="flex items-start justify-between gap-3">
@@ -176,8 +181,9 @@ export default function Assignments({user}:{user:User}){
               <CalendarDays size={16}/>{past?'Past due':'Due'} · {dueFormat.format(new Date(a.dueAt))}</time>
             <a className="flex items-center gap-2" href={a.oneDriveUrl} target="_blank" rel="noopener noreferrer">Open OneDrive <ExternalLink size={15}/></a>
           </div>
-          {!professor&&<Submission item={a} user={user} onSaved={result=>
-            setItems(old=>old.map(item=>item.id===a.id?{...item,...result}:item))}/>}
+          {!professor&&<Submission item={a} user={user} onSaved={result=>{
+            serial.current++
+            setItems(old=>old.map(item=>item.id===a.id?{...item,...result}:item))}}/>}
         </article>
       })}
     </div>}

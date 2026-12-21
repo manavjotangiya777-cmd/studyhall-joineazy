@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {useNavigate} from 'react-router-dom'
-import {UsersRound,UserPlus,RefreshCw,Plus,Crown} from 'lucide-react'
+import {UsersRound,UserPlus,Plus,Crown} from 'lucide-react'
+import {useUpdates} from './useUpdates'
 import {ApiError,request,type User} from './api'
 
 type Member = Pick<User,'id'|'name'|'email'> & {joinedAt:string}
@@ -26,9 +27,9 @@ export default function Groups({user}:{user:User}){
     if(e instanceof ApiError && e.status===401){navigate('/login',{replace:true});return}
     setError(e instanceof ApiError?e.message:'Could not reach the server. Please retry.')
   }
-  async function refresh(){
+  async function refresh(quiet=false){
     const current=++serial.current
-    setBusy(true);setError('');setMessage('')
+    if(!quiet){setBusy(true);setError('');setMessage('')}
     try{
       if(professor){
         const result=await request<{groups:Summary[]}>('/groups')
@@ -41,13 +42,15 @@ export default function Groups({user}:{user:User}){
         }
       }
       if(current===serial.current)setReady(true)
-    }catch(e){if(current===serial.current)failure(e)}
+    }catch(e){if(current===serial.current&&(!quiet||e instanceof ApiError&&e.status===401))failure(e)}
     finally{if(current===serial.current)setBusy(false)}
   }
   useEffect(()=>{void refresh();return ()=>{serial.current++}},[])
+  useUpdates(()=>{if(ready&&!busy&&!value)void refresh(true)})
   async function submit(e:FormEvent){
     e.preventDefault()
     if(busy)return
+    serial.current++
     const text=value.trim()
     const input:Record<string,string>=!group?{name:text}:text.includes('@')?{email:text}:{studentId:text}
     setBusy(true);setError('');setMessage('')
@@ -59,7 +62,7 @@ export default function Groups({user}:{user:User}){
   return <section aria-label="Groups">
     <div className="mb-4 flex items-center justify-between">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><UsersRound size={22}/>{professor?'Student groups':'My group'}</h2>
-      <button className="flex items-center gap-2 text-sm font-semibold text-indigo-700" disabled={busy} onClick={refresh}><RefreshCw size={15} className={busy?'animate-spin':''}/>Refresh</button>
+      {error&&!ready&&<button onClick={()=>refresh()}>Retry</button>}
     </div>
     {error&&<p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
     {message&&<p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-emerald-800">{message}</p>}
@@ -95,7 +98,7 @@ export default function Groups({user}:{user:User}){
           <label htmlFor="group-input">{group?'Student email or ID':'Group name'}</label>
           <div className="field"><input id="group-input" value={value} onChange={e=>setValue(e.target.value)} required disabled={busy} maxLength={group?254:80} minLength={group?1:2} placeholder={group?'Email or numeric ID':'e.g. Design Lab'}/></div>
           <button className="primary" disabled={busy}>{group?<UserPlus size={18}/>:<Plus size={18}/>}{group?'Add member':'Create group'}</button>
-        </form>:<aside className={card}><h3 className={heading}>Group membership</h3><p className="mt-2 text-slate-600">Only the owner can add classmates. Refresh to see new members.</p></aside>}
+        </form>:<aside className={card}><h3 className={heading}>Adding classmates</h3><p className="mt-2 text-slate-600">Ask the group owner to add a student by email or student ID.</p></aside>}
       </div>}
   </section>
 }

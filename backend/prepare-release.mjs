@@ -1,11 +1,14 @@
 import {build} from '../frontend/node_modules/esbuild/lib/main.js'
-import {mkdir,copyFile,readFile,writeFile} from 'node:fs/promises'
+import {mkdir,copyFile,readFile,writeFile,readdir,unlink} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const dir='.local/release'
 await mkdir(dir+'/api',{recursive:true})
 await mkdir(dir+'/public/assets',{recursive:true})
 const html=await readFile('../frontend/dist/index.html','utf8')
+for(const file of await readdir(dir+'/public/assets')){
+  if(/^index-[\w-]+\.(js|css)$/.test(file)&&!html.includes('assets/'+file))await unlink(dir+'/public/assets/'+file)
+}
 for(const [asset] of html.matchAll(/assets\/[\w.-]+\.(?:css|js)/g)){
   await copyFile('../frontend/dist/'+asset,dir+'/public/'+asset)
 }

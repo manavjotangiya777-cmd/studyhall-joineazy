@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {useNavigate} from 'react-router-dom'
-import {RefreshCw,CheckCircle2,Clock3,CalendarClock,Search} from 'lucide-react'
+import {CheckCircle2,Clock3,CalendarClock,Search} from 'lucide-react'
+import {useUpdates} from './useUpdates'
 import {ApiError,request,type User} from './api'
 
 type Counts={total:number;confirmed:number;pending:number;late:number;overdue:number}
@@ -107,9 +108,10 @@ export default function Analytics({user}:{user:User}){
   const [version,setVersion]=useState(0)
   const [data,setData]=useState<AdminReport|MyReport>()
   const [failed,setFailed]=useState(false)
+  useUpdates(()=>setVersion(v=>v+1))
   useEffect(()=>{
     let active=true
-    setFailed(false);setData(undefined)
+    setFailed(false)
     request<AdminReport|MyReport>(admin?'/reports'+(id?'?assignmentId='+id:''):'/reports/me')
       .then(result=>{if(active)setData(result)})
       .catch(e=>{
@@ -121,13 +123,12 @@ export default function Analytics({user}:{user:User}){
   },[admin,id,version,navigate])
   return <div className="grid min-w-0 grid-cols-1 gap-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className={title}>{admin?'Submission analytics':'My progress'}</h2>
-      {data&&'groups' in data&&<select aria-label="Assignment filter" className={control} value={id} onChange={e=>setId(e.target.value)}>
+      <h2 className={title}>{admin?'Submission analytics':'Assignment progress'}</h2>
+      {data&&'groups' in data&&<select aria-label="Assignment filter" className={control} value={id} onChange={e=>{setData(undefined);setId(e.target.value)}}>
         <option value="">All assignments</option>{data.assignments.map(a=><option key={a.id} value={a.id}>{a.title} #{a.id}</option>)}
       </select>}
-      <button className="flex items-center gap-2 text-sm font-semibold text-indigo-700" onClick={()=>setVersion(v=>v+1)}><RefreshCw size={15}/>Refresh report</button>
     </div>
-    {failed?<p role="alert">Could not load the report. Try refreshing.</p>:!data?<p role="status">Loading report…</p>:<>
+    {failed?<p role="alert">Could not load the report. <button onClick={()=>setVersion(v=>v+1)}>Retry</button></p>:!data?<p role="status">Loading report…</p>:<>
       <Overview stats={data.summary} admin={admin}/>
       {'groups' in data?<ProfessorReport report={data}/>:<StudentProgress report={data}/>}
     </>}

@@ -1,6 +1,6 @@
 # Analytics
 
-Open Analytics on either dashboard. The report loads on entry. Use Refresh report to fetch new confirmations or membership changes.
+Open Analytics on either dashboard. Reports load on entry, when returning to a visible tab, and every 30 seconds while visible. Assignment selection changes the scope of the report. Browser Back, Forward and reload preserve the dashboard section.
 
 ## Student
 

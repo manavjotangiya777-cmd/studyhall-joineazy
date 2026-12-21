@@ -4,6 +4,7 @@ import {BrowserRouter,Link,Navigate,Route,Routes,useNavigate} from 'react-router
 import {GraduationCap,ArrowRight,Eye,EyeOff,Mail,LockKeyhole,UserRound,LogOut} from 'lucide-react'
 import {api,ApiError,routeFor,type User} from './api'
 import Campus from './Campus'
+import {useSearchParams} from 'react-router-dom'
 import Groups from './Groups'
 import Assignments from './Assignments'
 import Analytics from './Analytics'
@@ -43,7 +44,9 @@ function Auth({register=false}:{register?:boolean}){
   </form>
 }
 function Portal({path}:{path:string}){
-  const [section,setSection]=useState('Groups')
+  const [search,setSearch]=useSearchParams()
+  const sections=['Groups','Assignments','Analytics']
+  const section=sections.find(name=>name.toLowerCase()===search.get('tab'))??'Groups'
   const [user,setUser]=useState<User|null>(null)
   const [error,setError]=useState(false)
   const navigate=useNavigate()
@@ -83,12 +86,11 @@ function Portal({path}:{path:string}){
       </div>
     </header>
     <main className="mx-auto max-w-6xl px-5 py-8 sm:px-10 sm:py-12">
-      <p className="mb-2 font-semibold text-[#5243c5]">{user.role==='admin'?'Professor':'Student'} dashboard</p>
-      <h1 className="wrap-anywhere">Welcome, {user.name}</h1>
-      <p className="mt-3 mb-8 text-slate-600 wrap-anywhere">{user.email} · Account ID {user.id}</p>
-      <nav aria-label="Dashboard" className="mb-6 flex gap-6 border-b border-slate-200">
-        {['Groups','Assignments','Analytics'].map(name=><button key={name} aria-pressed={section===name}
-          onClick={()=>setSection(name)} className={'border-b-2 pb-3 font-semibold '+(section===name?'border-indigo-600 text-indigo-700':'border-transparent text-slate-500')}>{name}</button>)}
+      <h1 className="wrap-anywhere">{user.role==='admin'?'Professor':'Student'} dashboard</h1>
+      <p className="mt-2 mb-6 text-sm text-slate-600 wrap-anywhere">{user.name}{user.role==='student'&&' · Student ID '+user.id}</p>
+      <nav aria-label="Dashboard" className="mb-6 flex justify-between border-b border-slate-200 text-sm sm:justify-start sm:gap-8 sm:text-base">
+        {sections.map(name=><button key={name} aria-pressed={section===name}
+          onClick={()=>{if(name!==section)setSearch(name==='Groups'?{}:{tab:name.toLowerCase()})}} className={'border-b-2 py-3 font-semibold '+(section===name?'border-indigo-600 text-indigo-700':'border-transparent text-slate-500')}>{name}</button>)}
       </nav>
       {section==='Groups'?<Groups key={user.id+user.role} user={user}/>:section==='Assignments'?<Assignments key={user.id+user.role} user={user}/>:<Analytics key={user.id+user.role} user={user}/>}
     </main>
